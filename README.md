@@ -25,7 +25,7 @@ JAXQSOFit is the spectrum-focused interface to the spectral model in [jaxsedfit]
 
 ## Install
 
-`jaxqsofit` requires Python 3.10 or newer:
+`jaxqsofit` requires Python 3.12 or newer:
 
 ```bash
 git clone https://github.com/burke86/jaxqsofit.git

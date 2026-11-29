@@ -2,6 +2,6 @@
 
 import sys
 
-from jaxsedfit import spectral_defaults as _impl
+from jaxsedfit.spectral import defaults as _impl
 
 sys.modules[__name__] = _impl

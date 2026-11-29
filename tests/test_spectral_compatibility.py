@@ -6,13 +6,13 @@ import jaxqsofit.defaults as legacy_defaults
 import jaxqsofit.geometry as legacy_geometry
 import jaxqsofit.model as legacy_model
 import jaxqsofit.reparameterization as legacy_reparameterization
-import jaxsedfit.spectral_components as spectral_components
-import jaxsedfit.spectral_config as spectral_config
-import jaxsedfit.spectral_defaults as spectral_defaults
-import jaxsedfit.spectral_geometry as spectral_geometry
-import jaxsedfit.spectral_model as spectral_model
-import jaxsedfit.spectral_reparameterization as spectral_reparameterization
-from jaxsedfit.spectroscopy import (
+import jaxsedfit.spectral.components as spectral_components
+import jaxsedfit.spectral.config as spectral_config
+import jaxsedfit.spectral.defaults as spectral_defaults
+import jaxsedfit.spectral.geometry as spectral_geometry
+import jaxsedfit.spectral.model as spectral_model
+import jaxsedfit.spectral.reparameterization as spectral_reparameterization
+from jaxsedfit.spectral.api import (
     SpectralComponentConfig,
     evaluate_joint_spectral_components,
 )

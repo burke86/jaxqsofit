@@ -2,6 +2,6 @@
 
 import sys
 
-from jaxsedfit import spectral_geometry as _impl
+from jaxsedfit.spectral import geometry as _impl
 
 sys.modules[__name__] = _impl

@@ -3,7 +3,7 @@ from pathlib import Path
 
 import numpy as np
 
-from jaxsedfit.model import _cigale_delayed_sfh_shape, _delayed_sfh_cumulative_mass
+from jaxsedfit.model.sfh import _cigale_delayed_sfh_shape, _delayed_sfh_cumulative_mass
 
 _PATH = Path(__file__).resolve().parents[1] / "benchmarks" / "chimera_spectra_validation.py"
 _spec = importlib.util.spec_from_file_location("chimera_spectra_validation", _PATH)

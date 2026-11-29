@@ -5,7 +5,7 @@ Fitting many objects
 with a single compiled program. Fitting spectra one at a time with
 :meth:`jaxqsofit.JAXQSOFit.fit` compiles and optimizes each separately.
 ``fit_batch`` compiles once per group of compatible spectra and fits a whole chunk
-of them together with ``jax.vmap``, using ``jaxsedfit.batched``. Use it when you
+of them together with ``jax.vmap``, using ``jaxsedfit.fitting.batched``. Use it when you
 have a catalog of spectra.
 
 Supported methods are ``"map"`` (``"optax"`` is accepted) and ``"laplace"``, the
@@ -129,7 +129,7 @@ Apple M1 Pro laptop:
 The compiled programs are reused for every chunk of a window, so larger windows and
 catalogs amortize the compile time. On CPU they are compiled without two XLA
 passes (``constant_folding`` and ``simplify-while-loops``) that otherwise dominate
-the compile; see ``jaxsedfit.batched.BATCH_COMPILER_OPTIONS``. On a 4-core GitHub
+the compile; see ``jaxsedfit.fitting.batched.BATCH_COMPILER_OPTIONS``. On a 4-core GitHub
 runner, the 241-spectrum Chimera validation (chunks of 4, 50 draws) takes about
 80 minutes, about 20 s per spectrum including compiles, and peaks at 7 GB.
 

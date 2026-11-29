@@ -5,7 +5,7 @@ import numpyro
 import numpyro.distributions as dist
 from numpyro.handlers import seed, substitute, trace
 from types import SimpleNamespace
-from jaxsedfit.host import HostBasisJax
+from jaxsedfit.model.host import HostBasisJax
 
 import jaxqsofit.model as model_mod
 from jaxqsofit.defaults import _build_default_prior_config as build_default_prior_config
