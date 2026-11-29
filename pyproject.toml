@@ -27,7 +27,7 @@ dependencies = [
   "optax",
   "h5py",
   "dsps",
-  "jaxsedfit @ git+https://github.com/burke86/jaxsedfit.git@56d3ca9",
+  "jaxsedfit @ git+https://github.com/burke86/jaxsedfit.git@db4e62b",
   "dustmaps",
 ]
 
