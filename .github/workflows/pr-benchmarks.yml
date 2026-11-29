@@ -38,6 +38,14 @@ jobs:
           # PR's jaxsedfit pin; each run below puts one side's jaxqsofit source first
           # on PYTHONPATH.
           pip install ./benchmark-head astroquery
+          # Each side runs against the jaxsedfit its own pyproject pins, so a PR that
+          # bumps the pin (for example across a jaxsedfit import-path change) can
+          # still run the base side. The pinned copies go first on PYTHONPATH.
+          for side in base head; do
+            spec=$(python -c "import sys, tomllib; deps = tomllib.load(open(sys.argv[1], 'rb'))['project']['dependencies']; print(next(d for d in deps if d.replace(' ', '').startswith('jaxsedfit@')))" "benchmark-${side}/pyproject.toml")
+            echo "${side}: ${spec}"
+            pip install --no-deps --target "jaxsedfit-${side}" "${spec}"
+          done
 
       - name: Restore DSPS SSP template cache
         id: cache-dsps-ssp
@@ -65,9 +73,9 @@ jobs:
           run_all() {
             ${bench} fetch --output spectrum.npz || return 1
             for i in 1 2 3 4 5; do
-              PYTHONPATH=benchmark-base/src ${bench} measure --spectrum spectrum.npz --label base --sha "${BASE_SHA}" \
+              PYTHONPATH=benchmark-base/src:jaxsedfit-base ${bench} measure --spectrum spectrum.npz --label base --sha "${BASE_SHA}" \
                 --dsps-ssp-fn tempdata.h5 --output "benchmark-artifacts/runs/base-${i}.json" || return 1
-              PYTHONPATH=benchmark-head/src ${bench} measure --spectrum spectrum.npz --label pr --sha "${PR_SHA}" \
+              PYTHONPATH=benchmark-head/src:jaxsedfit-head ${bench} measure --spectrum spectrum.npz --label pr --sha "${PR_SHA}" \
                 --dsps-ssp-fn tempdata.h5 --output "benchmark-artifacts/runs/pr-${i}.json" || return 1
             done
           }
