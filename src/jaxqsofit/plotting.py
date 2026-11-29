@@ -2,6 +2,6 @@
 
 import sys
 
-from jaxsedfit import spectral_plotting as _impl
+from jaxsedfit.plotting import spectral as _impl
 
 sys.modules[__name__] = _impl

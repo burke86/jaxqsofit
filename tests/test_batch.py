@@ -5,7 +5,7 @@ import numpy as np
 from numpyro.handlers import seed, trace
 from numpyro.infer.util import log_density
 
-from jaxsedfit.batched import BatchedInputs
+from jaxsedfit.fitting.batched import BatchedInputs
 
 from jaxqsofit import JAXQSOFit
 from jaxqsofit.batch import _batch_model, _model_inputs, fit_batch

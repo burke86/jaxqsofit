@@ -986,7 +986,7 @@ def test_plot_initialization_uses_packaged_matplotlib_style(monkeypatch):
         entered["style"] += 1
         yield
 
-    monkeypatch.setattr("jaxsedfit.mplstyle.use_style", _style_context)
+    monkeypatch.setattr("jaxsedfit.plotting.style.use_style", _style_context)
     monkeypatch.setattr("jaxqsofit.plotting.plt.show", lambda: None)
 
     q._plot_initialization(

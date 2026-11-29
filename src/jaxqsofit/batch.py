@@ -3,7 +3,7 @@
 :meth:`JAXQSOFit.fit` compiles and optimizes one spectrum at a time. When many
 fitters share a configuration, :func:`fit_batch` stacks their model inputs and runs
 the optax MAP (and optionally a Laplace approximation) under ``jax.vmap`` with
-:mod:`jaxsedfit.batched`.
+:mod:`jaxsedfit.fitting.batched`.
 
 Two things make the model structure depend on each spectrum and are removed first:
 
@@ -31,10 +31,11 @@ import jax
 import jax.numpy as jnp
 import numpy as np
 
-import jaxsedfit.preload as _jaxsedfit_preload
-from jaxsedfit.batched import BatchedInputs, make_batched_fitter, make_batched_predictive, trim_padding
+from jaxsedfit.context.build import clear_per_object_caches as _clear_per_object_caches
+from jaxsedfit.context.ssp import _HOST_BASIS_CACHE
+from jaxsedfit.fitting.batched import BatchedInputs, make_batched_fitter, make_batched_predictive, trim_padding
 from jaxsedfit.config import serialize_config
-from jaxsedfit.spectral_model import tied_line_coverage_mask
+from jaxsedfit.spectral.model import tied_line_coverage_mask
 
 from .core import (
     JAXQSOFit,
@@ -66,8 +67,8 @@ def _clear_per_spectrum_caches() -> None:
     which differs for every spectrum (about 35 MB each), and the projection caches
     are keyed by redshift. Built model inputs keep their own references.
     """
-    _jaxsedfit_preload.clear_per_object_caches()
-    _jaxsedfit_preload._HOST_BASIS_CACHE.clear()
+    _clear_per_object_caches()
+    _HOST_BASIS_CACHE.clear()
 
 
 def _release_memory() -> None:

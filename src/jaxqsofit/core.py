@@ -13,13 +13,13 @@ import numpy as np
 import pandas as pd
 from astropy import units as u
 from astropy.coordinates import SkyCoord
-from jaxsedfit.approximate import laplace_draws, latent_sites, site_transforms
-from jaxsedfit.filters import load_filter_curves
-from jaxsedfit.inference import (
+from jaxsedfit.fitting.approximate import laplace_draws, latent_sites, site_transforms
+from jaxsedfit.data.filters import load_filter_curves
+from jaxsedfit.fitting.inference import (
     nuts_metric_diagnostics,
     summarize_nuts_transition_fields,
 )
-from jaxsedfit.spectroscopy import line_complex_dense_mass_blocks
+from jaxsedfit.spectral.api import line_complex_dense_mass_blocks
 
 import jax
 import jax.numpy as jnp
@@ -3195,7 +3195,7 @@ class JAXQSOFit:
         With ``laplace_samples``, the MAP is followed by a Laplace approximation:
         that many draws from a Gaussian at the MAP whose covariance is the inverse
         Hessian of the negative log posterior in unconstrained space
-        (:func:`jaxsedfit.approximate.laplace_draws`). The smallest Hessian
+        (:func:`jaxsedfit.fitting.approximate.laplace_draws`). The smallest Hessian
         eigenvalue is stored in ``self.approx_result``.
 
         Parameters
