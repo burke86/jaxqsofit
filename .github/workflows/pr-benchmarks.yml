@@ -62,6 +62,12 @@ jobs:
             --output tempdata.h5
           test -s tempdata.h5
 
+      - name: Restore verified SDSS spectrum cache
+        uses: actions/cache@v4
+        with:
+          path: spectrum.npz
+          key: sdss-dr17-0332-52367-0639-npz-v1-410d27da3ea0f97f
+
       - name: Run benchmarks (alternating base and PR)
         id: bench
         env:

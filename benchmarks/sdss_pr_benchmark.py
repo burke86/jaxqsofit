@@ -7,7 +7,7 @@ the MAP, the function every optimizer and sampler step evaluates.
 Subcommands
 -----------
 fetch
-    Download the spectrum once and save it, so network time stays out of the runs.
+    Prepare the verified spectrum, using a cache or bounded download retries.
 measure
     Fit and time the jaxqsofit importable in this process; write one JSON record
     with the compile time, the median time per evaluation over several trials,
@@ -24,6 +24,14 @@ from __future__ import annotations
 
 import argparse
 import glob
+import hashlib
+import io
+import ssl
+import tempfile
+from http.client import IncompleteRead
+from urllib.error import HTTPError, URLError
+from urllib.request import urlopen
+from zipfile import BadZipFile
 import json
 import os
 import statistics
@@ -42,23 +50,116 @@ NOISE_SIGMA = 3.0
 RA, DEC = 184.0307, -2.2383
 
 
-def fetch(args) -> int:
-    import astropy.units as u
-    from astropy.coordinates import SkyCoord
-    from astroquery.sdss import SDSS
+# The bundled table was verified element by element against this DR17 FITS.
+# Hash the raw columns and redshift using their canonical float64 representation.
+FIXTURE_ID = "sdss-dr17-0332-52367-0639"
+FIXTURE_PLATE_MJD_FIBER = (332, 52367, 639)
+FIXTURE_URL = "https://data.sdss.org/sas/dr17/sdss/spectro/redux/26/spectra/0332/spec-0332-52367-0639.fits"
+FIXTURE_SHA256 = "410d27da3ea0f97f86141530673df5e99bb87035b0c8d273c528cbda6787aa00"
+FIXTURE_DATA = Path(__file__).resolve().parents[1] / "src" / "jaxqsofit" / "data"
 
-    matches = SDSS.query_region(SkyCoord(RA, DEC, unit="deg"), spectro=True, radius=5 * u.arcsec)
-    hdul = SDSS.get_spectra(matches=matches[:1], timeout=300)[0]
-    spec = hdul[1].data
-    ivar = np.asarray(spec["ivar"], dtype=float)
+
+def _fixture_payload(loglam, flux, ivar, z):
+    """Validate the exact published spectrum and apply the original FITS transform."""
+    loglam, flux, ivar = (np.asarray(column, dtype=np.float64) for column in (loglam, flux, ivar))
+    z = float(z)
+    if loglam.ndim != 1 or flux.shape != loglam.shape or ivar.shape != loglam.shape:
+        raise ValueError("SDSS fixture columns must be matching 1-D arrays")
     keep = ivar > 0
-    np.savez(
-        args.output,
-        wave=10.0 ** np.asarray(spec["loglam"], dtype=float)[keep],
-        flux=np.asarray(spec["flux"], dtype=float)[keep],
-        err=1.0 / np.sqrt(ivar[keep]),
-        z=float(hdul[2].data["Z"][0]),
-    )
+    if not keep.any() or not np.isfinite(z) or not np.isfinite(np.stack((loglam, flux, ivar))[:, keep]).all():
+        raise ValueError("SDSS fixture contains invalid measurements")
+    digest = hashlib.sha256()
+    for column in (loglam, flux, ivar, z):
+        digest.update(np.asarray(column, dtype="<f8").tobytes())
+    if digest.hexdigest() != FIXTURE_SHA256:
+        raise ValueError(f"SDSS fixture content differs from {FIXTURE_ID}")
+    return {
+        "fixture_id": FIXTURE_ID,
+        "loglam": loglam,
+        "raw_flux": flux,
+        "ivar": ivar,
+        "wave": 10.0 ** loglam[keep],
+        "flux": flux[keep],
+        "err": 1.0 / np.sqrt(ivar[keep]),
+        "z": z,
+    }
+
+
+def _cached_fixture(path):
+    """Accept only the canonical fixture and its unmodified derived arrays."""
+    try:
+        with np.load(path, allow_pickle=False) as cached:
+            if str(cached["fixture_id"]) != FIXTURE_ID:
+                return None
+            expected = _fixture_payload(cached["loglam"], cached["raw_flux"], cached["ivar"], cached["z"])
+            for name in ("wave", "flux", "err"):
+                if not np.array_equal(cached[name], expected[name]):
+                    return None
+            return expected
+    except (OSError, ValueError, KeyError, EOFError, BadZipFile):
+        return None
+
+
+def _bundled_fixture():
+    """Load the committed copy already verified against the original FITS."""
+    stem = FIXTURE_DATA / "spec-0332-52367-0639"
+    spec = np.genfromtxt(stem.with_suffix(".csv"), delimiter=",", names=True)
+    meta = np.genfromtxt(stem.with_name(stem.name + "-meta.csv"), delimiter=",", names=True)
+    identity = tuple(int(meta[key]) for key in ("plateid", "mjd", "fiberid"))
+    if identity != FIXTURE_PLATE_MJD_FIBER:
+        raise ValueError(f"Unexpected bundled SDSS identity: {identity}")
+    return _fixture_payload(spec["loglam"], spec["flux"], spec["ivar"], meta["z"])
+
+
+def _download_fixture(attempts=4):
+    """Retry transient errors for the fixed DR17 FITS, without selecting another object."""
+    from astropy.io import fits
+
+    for attempt in range(attempts):
+        try:
+            with urlopen(FIXTURE_URL, timeout=60) as response:
+                raw = response.read()
+            break
+        except (URLError, TimeoutError, ConnectionError, ssl.SSLError, IncompleteRead) as error:
+            if isinstance(error, HTTPError) and error.code != 429 and not 500 <= error.code < 600:
+                raise
+            if attempt == attempts - 1:
+                raise
+            delay = 2 ** (attempt + 1)
+            print(f"SDSS download attempt {attempt + 1}/{attempts} failed: {error}; retrying in {delay}s", file=sys.stderr)
+            time.sleep(delay)
+    with fits.open(io.BytesIO(raw)) as hdul:
+        header = hdul[0].header
+        identity = tuple(int(header[key]) for key in ("PLATEID", "MJD", "FIBERID"))
+        if identity != FIXTURE_PLATE_MJD_FIBER:
+            raise ValueError(f"Unexpected downloaded SDSS identity: {identity}")
+        spec = hdul[1].data
+        return _fixture_payload(spec["loglam"], spec["flux"], spec["ivar"], hdul[2].data["Z"][0])
+
+
+def fetch(args) -> int:
+    path = Path(args.output)
+    if path.suffix != ".npz":
+        path = Path(str(path) + ".npz")
+    if _cached_fixture(path) is not None:
+        print(f"Using cached SDSS fixture {FIXTURE_ID}")
+        return 0
+    try:
+        payload = _bundled_fixture()
+        print(f"Using verified bundled SDSS fixture {FIXTURE_ID}")
+    except (OSError, ValueError, KeyError) as error:
+        print(f"Bundled SDSS fixture unavailable or invalid: {error}; downloading {FIXTURE_ID}", file=sys.stderr)
+        payload = _download_fixture()
+    # Publish a complete validated cache; a failed acquisition cannot replace it.
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as temp:
+        temp_path = Path(temp.name)
+        try:
+            np.savez(temp, **payload)
+            temp.close()
+            os.replace(temp_path, path)
+        finally:
+            temp_path.unlink(missing_ok=True)
     return 0
 
 

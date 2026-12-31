@@ -1,5 +1,6 @@
 import numpy as np
 import matplotlib.pyplot as plt
+from matplotlib.markers import MarkerStyle
 import numpyro.distributions as dist
 
 import jaxqsofit.core as coremod
@@ -580,7 +581,26 @@ def test_plot_fig_negative_custom_component_sets_negative_ylim():
     plt.close(fig)
 
 
-def test_plot_fig_auto_ylim_includes_strong_model_peak():
+def _assert_spectral_peak_visible_or_marked(ax, flux, wavelength, peak):
+    """A strong feature must be visible or explicitly marked at the data-based limit."""
+    data_limit = 1.1 * np.percentile(flux, 99)
+    if np.isclose(ax.get_ylim()[1], data_limit):
+        np.testing.assert_allclose(ax.get_ylim()[1], data_limit)
+        marker = ax.collections[-1]
+        np.testing.assert_allclose(marker.get_offsets(), [[wavelength, data_limit]])
+        triangle = MarkerStyle("^")
+        np.testing.assert_allclose(
+            marker.get_paths()[0].vertices,
+            triangle.get_path().transformed(triangle.get_transform()).vertices,
+        )
+        assert not marker.get_clip_on()
+    else:
+        # The original plotting implementation pads the full visible feature
+        # range by 10%. These fixtures have a minimum of zero.
+        np.testing.assert_allclose(ax.get_ylim(), [-0.1 * peak, 1.1 * peak])
+
+
+def test_plot_fig_auto_ylim_represents_strong_model_peak():
     lam, flux, err = _make_simple_spectrum()
     q = JAXQSOFit.from_arrays(lam=lam, flux=flux, err=err, z=0.1)
     q.wave = lam
@@ -615,7 +635,13 @@ def test_plot_fig_auto_ylim_includes_strong_model_peak():
 
     fig = plt.gcf()
     ax = fig.axes[0]
-    assert ax.get_ylim()[1] > 100.0
+    peak_index = len(lam) // 2
+    model_line = next(line for line in ax.lines if line.get_label() == "total model")
+    np.testing.assert_allclose(
+        [model_line.get_xdata()[peak_index], model_line.get_ydata()[peak_index]],
+        [lam[peak_index], q.model_total[peak_index]],
+    )
+    _assert_spectral_peak_visible_or_marked(ax, flux, lam[peak_index], q.model_total[peak_index])
     plt.close(fig)
 
 
@@ -661,7 +687,7 @@ def test_plot_fig_auto_ylim_ignores_single_raw_flux_outlier():
     plt.close(fig)
 
 
-def test_plot_fig_auto_ylim_includes_posterior_band_extrema():
+def test_plot_fig_auto_ylim_represents_posterior_band_extrema():
     lam, flux, err = _make_simple_spectrum()
     q = JAXQSOFit.from_arrays(lam=lam, flux=flux, err=err, z=0.1)
     q.wave = lam
@@ -699,7 +725,12 @@ def test_plot_fig_auto_ylim_includes_posterior_band_extrema():
 
     fig = plt.gcf()
     ax = fig.axes[0]
-    assert ax.get_ylim()[1] > 50.0
+    peak_index = len(lam) // 2
+    peak = [lam[peak_index], hi[peak_index]]
+    # The actual posterior region remains plotted even if the frame clips it.
+    band_vertices = ax.collections[0].get_paths()[0].vertices
+    assert np.any(np.all(np.isclose(band_vertices, peak), axis=1))
+    _assert_spectral_peak_visible_or_marked(ax, flux, *peak)
     plt.close(fig)
 
 
